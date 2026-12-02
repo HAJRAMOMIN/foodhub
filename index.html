@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FoodHub – C++ Food Ordering System</title>
+  <meta name="description" content="FoodHub: a C++ console food ordering system running in your browser with WebAssembly.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">FH</span>
+      <div>
+        <h1>FoodHub</h1>
+        <p>Online Food Ordering System &middot; written in C++, running in your browser</p>
+      </div>
+    </div>
+    <nav class="actions">
+      <button id="filesBtn" type="button">Data files</button>
+      <button id="restartBtn" type="button">Restart</button>
+      <button id="resetBtn" type="button" class="danger">Reset data</button>
+    </nav>
+  </header>
+
+  <main class="terminal-wrap">
+    <div class="terminal">
+      <div class="terminal-bar">
+        <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
+        <span class="terminal-title">FoodHub.exe</span>
+        <span id="status" class="status">Loading…</span>
+      </div>
+      <pre id="screen" class="screen" aria-live="polite"></pre>
+      <form id="inputForm" class="input-row" autocomplete="off">
+        <label for="inputBox" class="prompt">&gt;</label>
+        <input id="inputBox" type="text" placeholder="Type your choice and press Enter" disabled>
+        <button id="sendBtn" type="submit" disabled>Enter</button>
+      </form>
+    </div>
+    <p class="hint">
+      Admin login: <code>admin</code> / <code>admin123</code> &middot;
+      Accounts, menu changes and orders are saved in this browser.
+    </p>
+  </main>
+
+  <dialog id="filesDialog">
+    <div class="dialog-head">
+      <h2>Data files</h2>
+      <button id="closeFiles" type="button">Close</button>
+    </div>
+    <p class="dialog-note">These are the text files the C++ program reads and writes with <code>ifstream</code> / <code>ofstream</code>.</p>
+    <div id="filesList"></div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
