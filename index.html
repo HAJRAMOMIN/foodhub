@@ -3,45 +3,110 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FoodHub – C++ Food Ordering System</title>
-  <meta name="description" content="FoodHub: a C++ console food ordering system running in your browser with WebAssembly.">
+  <title>FoodHub – Your Food, Your Choice!</title>
+  <meta name="description" content="FoodHub: an online food ordering system written in C++ and running in your browser.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="logo">FH</span>
-      <div>
-        <h1>FoodHub</h1>
-        <p>Online Food Ordering System &middot; written in C++, running in your browser</p>
+  <!-- ================= WELCOME PAGE ================= -->
+  <div id="landing" class="landing">
+    <header class="nav">
+      <div class="brand">
+        <span class="logo">FH</span>
+        <span class="brand-name">FoodHub</span>
       </div>
-    </div>
-    <nav class="actions">
-      <button id="filesBtn" type="button">Data files</button>
-      <button id="restartBtn" type="button">Restart</button>
-      <button id="resetBtn" type="button" class="danger">Reset data</button>
-    </nav>
-  </header>
+      <button class="link-btn" type="button" data-start="admin">Admin Login</button>
+    </header>
 
-  <main class="terminal-wrap">
-    <div class="terminal">
-      <div class="terminal-bar">
-        <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
-        <span class="terminal-title">FoodHub.exe</span>
-        <span id="status" class="status">Loading…</span>
+    <section class="hero">
+      <p class="eyebrow">Fresh &middot; Hot &middot; Delivered</p>
+      <h1>Welcome to <span>FoodHub</span></h1>
+      <p class="slogan">Your Food, Your Choice!</p>
+      <p class="sub">Desi breakfasts, hearty lunches, sizzling dinners, evening chai and chilled drinks, all in a few taps.</p>
+      <div class="hero-actions">
+        <button class="cta" type="button" data-start="browse">Browse Menu</button>
+        <button class="ghost" type="button" data-start="account">Sign In / Sign Up</button>
       </div>
-      <pre id="screen" class="screen" aria-live="polite"></pre>
-      <form id="inputForm" class="input-row" autocomplete="off">
-        <label for="inputBox" class="prompt">&gt;</label>
-        <input id="inputBox" type="text" placeholder="Type your choice and press Enter" disabled>
-        <button id="sendBtn" type="submit" disabled>Enter</button>
-      </form>
-    </div>
-    <p class="hint">
-      Admin login: <code>admin</code> / <code>admin123</code> &middot;
-      Accounts, menu changes and orders are saved in this browser.
-    </p>
-  </main>
+    </section>
+
+    <section class="categories" aria-label="Menus">
+      <button class="cat-card" type="button" data-start="cat" data-cat="1">
+        <span class="cat-icon">🍳</span><span class="cat-name">Breakfast</span>
+        <span class="cat-desc">Halwa Puri, Paratha, Pancakes</span>
+      </button>
+      <button class="cat-card" type="button" data-start="cat" data-cat="2">
+        <span class="cat-icon">🍛</span><span class="cat-name">Lunch</span>
+        <span class="cat-desc">Biryani, Pulao, Zinger Burger</span>
+      </button>
+      <button class="cat-card" type="button" data-start="cat" data-cat="3">
+        <span class="cat-icon">🍢</span><span class="cat-name">Dinner</span>
+        <span class="cat-desc">Tikka, Seekh Kabab, Karahi</span>
+      </button>
+      <button class="cat-card" type="button" data-start="cat" data-cat="4">
+        <span class="cat-icon">☕</span><span class="cat-name">High Tea</span>
+        <span class="cat-desc">Samosa, Chai, Pakora</span>
+      </button>
+      <button class="cat-card" type="button" data-start="cat" data-cat="5">
+        <span class="cat-icon">🥤</span><span class="cat-name">Beverages</span>
+        <span class="cat-desc">Lassi, Shakes, Cold Coffee</span>
+      </button>
+    </section>
+
+    <section class="steps">
+      <div class="step"><b>1</b><span>Browse a menu and enter the Food ID</span></div>
+      <div class="step"><b>2</b><span>Sign in once, choose quantity, add to cart</span></div>
+      <div class="step"><b>3</b><span>Checkout and get your receipt</span></div>
+    </section>
+
+    <footer class="foot">Built in C++ &middot; runs in your browser with WebAssembly</footer>
+  </div>
+
+  <!-- ================= PROGRAM (CONSOLE) VIEW ================= -->
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <div class="brand">
+        <button id="homeBtn" class="link-btn" type="button">&larr; Home</button>
+        <span class="logo small">FH</span>
+        <span class="brand-name">FoodHub</span>
+      </div>
+      <nav class="actions">
+        <button id="filesBtn" type="button">Data files</button>
+        <button id="restartBtn" type="button">Restart</button>
+        <button id="resetBtn" type="button" class="danger">Reset data</button>
+      </nav>
+    </header>
+
+    <main class="terminal-wrap">
+      <div class="terminal">
+        <div class="terminal-bar">
+          <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
+          <span class="terminal-title">FoodHub.exe</span>
+          <span id="status" class="status">Loading…</span>
+        </div>
+        <pre id="screen" class="screen" aria-live="polite"></pre>
+        <div class="quick-keys" aria-label="Quick choices">
+          <button type="button" data-key="1">1</button>
+          <button type="button" data-key="2">2</button>
+          <button type="button" data-key="3">3</button>
+          <button type="button" data-key="4">4</button>
+          <button type="button" data-key="5">5</button>
+          <button type="button" data-key="6">6</button>
+          <button type="button" data-key="7">7</button>
+          <button type="button" data-key="0">0</button>
+          <button type="button" data-key="" class="wide">Continue ↵</button>
+        </div>
+        <form id="inputForm" class="input-row" autocomplete="off">
+          <label for="inputBox" class="prompt">&gt;</label>
+          <input id="inputBox" type="text" placeholder="Type a choice, Food ID, name… and press Enter" disabled>
+          <button id="sendBtn" type="submit" disabled>Enter</button>
+        </form>
+      </div>
+      <p class="hint">
+        Tip: tap a number or type it. Admin login: <code>admin</code> / <code>admin123</code>.
+        Your account, cart and orders are saved in this browser.
+      </p>
+    </main>
+  </div>
 
   <dialog id="filesDialog">
     <div class="dialog-head">

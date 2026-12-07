@@ -1,6 +1,6 @@
 # FoodHub on Vercel (C++ → WebAssembly)
 
-The **same `FoodHub.cpp`** console program, compiled to WebAssembly so it runs in a web browser. The page looks like a console: the program's `cout` output appears on screen, and what you type is sent to `cin`.
+The **same `FoodHub.cpp`** console program, compiled to WebAssembly so it runs in a web browser. Visitors land on a **Welcome to FoodHub** page. **Browse Menu**, the menu cards, **Sign In / Sign Up** and **Admin Login** start the C++ program and jump straight to that screen. The program runs in a console-style window: `cout` output appears on screen, and what you type (or tap on the number buttons) is sent to `cin`.
 
 ## What's in this folder
 
@@ -9,7 +9,7 @@ The **same `FoodHub.cpp`** console program, compiled to WebAssembly so it runs i
 | `FoodHub.cpp` | Your C++ program, **unchanged** |
 | `wasm_fstream_support.cpp` | 6-line helper for the web build only. It adds `ifstream`/`ofstream` support that the WebAssembly C++ library leaves out. |
 | `foodhub.wasm` | The compiled program, already built and ready to deploy |
-| `index.html`, `style.css`, `app.js` | The web page (console screen + input box) |
+| `index.html`, `style.css`, `app.js` | The website: welcome page, console window, number buttons |
 | `worker.js` | Runs `foodhub.wasm` in the background. It connects `cin`, `cout` and the text files. |
 | `wasi_shim.js`, `wasi.js`, `wasi_defs.js`, `fd.js`, `fs_mem.js`, `fs_opfs.js`, `debug.js`, `strace.js` | Small open-source library (browser_wasi_shim, MIT/Apache) that lets WebAssembly programs use files and the console in a browser |
 | `vercel.json` | Required headers. **Don't delete this file.** |

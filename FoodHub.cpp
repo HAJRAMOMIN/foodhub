@@ -7,6 +7,11 @@
  * Concepts used: variables, if-else, switch, loops, functions,
  * arrays, structures, strings and basic file handling.
  *
+ * How a customer orders:
+ *   Browse Menu -> pick a menu -> enter Food ID
+ *   -> (sign in / sign up the first time) -> enter quantity
+ *   -> item goes to the cart -> Checkout / Add more / Browse more
+ *
  * Data files (created automatically in the same folder):
  *   menu.txt       -> all food items
  *   customers.txt  -> registered customer accounts
@@ -27,10 +32,15 @@ using namespace std;
 // ------------------------------------------------------------
 const int MAX_FOOD = 100;        // maximum food items in the menu
 const int MAX_CUSTOMERS = 100;   // maximum registered customers
-const int MAX_CART = 30;         // maximum different items in one order
+const int MAX_CART = 30;         // maximum different items in the cart
 const int SCREEN_WIDTH = 64;     // width of borders and separators
 const int MAX_QUANTITY = 20;     // largest quantity allowed per item
 const int MAX_PRICE = 50000;     // largest price the admin can set
+const int CATEGORY_COUNT = 5;    // number of menus
+
+// Values returned by orderFromCategory() to say where to go next
+const int BROWSE_OTHER_MENUS = 1;
+const int GO_TO_MAIN_MENU = 2;
 
 const string MENU_FILE = "menu.txt";
 const string CUSTOMER_FILE = "customers.txt";
@@ -47,7 +57,7 @@ const string ADMIN_PASSWORD = "admin123";
 struct FoodItem {
     int id;            // e.g. 101
     string name;       // e.g. "Halwa Puri"
-    string category;   // "Breakfast", "Lunch", "Dinner" or "High Tea"
+    string category;   // "Breakfast", "Lunch", "Dinner", "High Tea" or "Beverages"
     int price;         // price in Rupees
     bool available;    // true = can be ordered
 };
@@ -59,7 +69,7 @@ struct Customer {
     string password;
 };
 
-// One line in a customer's cart (an item plus its quantity)
+// One line in the cart (an item plus its quantity)
 struct OrderItem {
     int foodId;
     string name;
@@ -70,15 +80,20 @@ struct OrderItem {
 // ------------------------------------------------------------
 //                    GLOBAL DATA (ARRAYS)
 // ------------------------------------------------------------
-// These arrays are used by many functions, so they are global.
+// These are used by many functions, so they are global.
 FoodItem menu[MAX_FOOD];
 int foodCount = 0;               // how many food items are stored
 
 Customer customers[MAX_CUSTOMERS];
 int customerCount = 0;           // how many customers are stored
 
-// The four meal categories (index 0 to 3)
-string categoryNames[4] = {"Breakfast", "Lunch", "Dinner", "High Tea"};
+OrderItem cart[MAX_CART];        // the signed-in customer's cart
+int cartCount = 0;               // how many different items are in the cart
+
+int loggedInCustomer = -1;       // index of the signed-in customer, -1 = guest
+
+// The five menus (index 0 to 4)
+string categoryNames[CATEGORY_COUNT] = {"Breakfast", "Lunch", "Dinner", "High Tea", "Beverages"};
 
 // ------------------------------------------------------------
 //                    FUNCTION PROTOTYPES
@@ -90,6 +105,7 @@ void printHeading(string title);
 void showSuccess(string message);
 void showError(string message);
 void pauseScreen();
+void showStatusBar();
 
 // Input helpers
 void checkEndOfInput();
@@ -105,29 +121,31 @@ void saveMenu();
 void loadCustomers();
 void saveNewCustomer(Customer newCustomer);
 int countOrders();
-void saveOrder(int orderId, int customerIndex, OrderItem cart[], int cartCount, int total);
+void saveOrder(int orderId, int total);
 
 // Menus and screens
 void displayMainMenu();
-void displayCustomerMenu();
 void displayAdminMenu();
 void displayMealCategories();
 void displayFoodMenu(int categoryIndex);
 void viewAllFoodItems();
 int findFoodIndex(int foodId);
 
-// Customer section
-void customerSection();
+// Customer: browsing and accounts
 void browseMenu();
-void customerAccountMenu();
-int registerCustomer();
-int loginCustomer();
-void placeOrder(int customerIndex);
-int addItemToCart(int categoryIndex, OrderItem cart[], int cartCount);
-void displayCart(OrderItem cart[], int cartCount);
-int calculateBill(OrderItem cart[], int cartCount);
-bool checkout(int customerIndex, OrderItem cart[], int cartCount);
-void generateReceipt(int orderId, int customerIndex, OrderItem cart[], int cartCount, int total);
+int orderFromCategory(int categoryIndex);
+bool accountMenu();
+bool registerCustomer();
+bool loginCustomer();
+void signOut();
+
+// Customer: cart and checkout
+bool addItemToCart(int categoryIndex, int foodId);
+void displayCart();
+int calculateBill();
+void removeCartItem();
+bool checkout();
+void generateReceipt(int orderId, int total);
 
 // Admin section
 void adminSection();
@@ -150,24 +168,35 @@ int main() {
     loadCustomers();   // read accounts from customers.txt
 
     int choice = 0;
-    while (choice != 3) {
+    while (choice != 5) {
         displayMainMenu();
-        choice = readNumber("  Enter your choice (1-3): ");
+        choice = readNumber("  Enter your choice (1-5): ");
 
         switch (choice) {
             case 1:
-                customerSection();
+                browseMenu();
                 break;
             case 2:
-                adminSection();
+                checkout();
                 break;
             case 3:
+                // Option 3 is "Sign In / Sign Up" for guests and "Sign Out" for customers
+                if (loggedInCustomer == -1) {
+                    accountMenu();
+                } else {
+                    signOut();
+                }
+                break;
+            case 4:
+                adminSection();
+                break;
+            case 5:
                 printHeading("THANK YOU FOR VISITING FOODHUB!");
                 printCentered("See you again soon :)");
                 printLine('=');
                 break;
             default:
-                showError("Invalid choice! Please enter 1, 2 or 3.");
+                showError("Invalid choice! Please enter a number from 1 to 5.");
                 pauseScreen();
         }
     }
@@ -218,6 +247,17 @@ void pauseScreen() {
     cout << "\n  Press Enter to continue...";
     getline(cin, dummy);
     checkEndOfInput();
+}
+
+// Shows who is signed in and what is in the cart
+void showStatusBar() {
+    if (loggedInCustomer == -1) {
+        cout << "  Guest (not signed in)";
+    } else {
+        cout << "  Signed in: " << customers[loggedInCustomer].name;
+    }
+    cout << "   |   Cart: " << cartCount << " item(s), Rs. " << calculateBill() << endl;
+    printLine('-');
 }
 
 // ============================================================
@@ -331,9 +371,18 @@ void loadDefaultMenu() {
     addDefaultItem(402, "Doodh Patti Chai", "High Tea", 60, true);
     addDefaultItem(403, "Vegetable Pakora", "High Tea", 150, true);
     addDefaultItem(404, "Chicken Roll", "High Tea", 180, true);
-    addDefaultItem(405, "Cold Coffee", "High Tea", 280, true);
+    addDefaultItem(405, "Dahi Bhalla", "High Tea", 200, true);
     addDefaultItem(406, "Chocolate Cake Slice", "High Tea", 300, false);
     addDefaultItem(407, "Club Sandwich", "High Tea", 350, true);
+
+    // Beverages (IDs 501 onwards)
+    addDefaultItem(501, "Mineral Water (500ml)", "Beverages", 60, true);
+    addDefaultItem(502, "Soft Drink (345ml)", "Beverages", 100, true);
+    addDefaultItem(503, "Fresh Lime", "Beverages", 150, true);
+    addDefaultItem(504, "Sweet Lassi", "Beverages", 180, true);
+    addDefaultItem(505, "Mango Shake", "Beverages", 250, true);
+    addDefaultItem(506, "Cold Coffee", "Beverages", 280, true);
+    addDefaultItem(507, "Fresh Orange Juice", "Beverages", 300, false);
 }
 
 // Reads all food items from menu.txt into the menu array.
@@ -440,9 +489,9 @@ int countOrders() {
     return count;
 }
 
-// Adds one confirmed order to the end of orders.txt.
+// Adds the current cart as one confirmed order at the end of orders.txt.
 // File format: orderId|customerName|username|item1;item2;...|total
-void saveOrder(int orderId, int customerIndex, OrderItem cart[], int cartCount, int total) {
+void saveOrder(int orderId, int total) {
     ofstream outFile(ORDER_FILE, ios::app);
     if (!outFile) {
         showError("Could not save the order file!");
@@ -460,8 +509,8 @@ void saveOrder(int orderId, int customerIndex, OrderItem cart[], int cartCount, 
     }
 
     outFile << orderId << "|"
-            << customers[customerIndex].name << "|"
-            << customers[customerIndex].username << "|"
+            << customers[loggedInCustomer].name << "|"
+            << customers[loggedInCustomer].username << "|"
             << itemsText << "|"
             << total << endl;
     outFile.close();
@@ -482,20 +531,18 @@ void displayMainMenu() {
     cout << endl;
     printCentered("~ Your Food, Your Choice! ~");
     printLine('*');
-    cout << endl;
+    showStatusBar();
     printCentered("MAIN MENU");
     printLine('-');
-    cout << "  1. Customer Section\n";
-    cout << "  2. Admin Section\n";
-    cout << "  3. Exit\n";
-    printLine('-');
-}
-
-void displayCustomerMenu() {
-    printHeading("CUSTOMER SECTION");
-    cout << "  1. Browse Food Menu\n";
-    cout << "  2. Place an Order (Login / Register)\n";
-    cout << "  3. Back to Main Menu\n";
+    cout << "  1. Browse Menu & Order\n";
+    cout << "  2. View Cart & Checkout\n";
+    if (loggedInCustomer == -1) {
+        cout << "  3. Sign In / Sign Up\n";
+    } else {
+        cout << "  3. Sign Out\n";
+    }
+    cout << "  4. Admin Section\n";
+    cout << "  5. Exit\n";
     printLine('-');
 }
 
@@ -515,12 +562,11 @@ void displayAdminMenu() {
     printLine('-');
 }
 
-// Shows the four categories (the caller adds its own extra options)
+// Shows the five menus (the caller adds its own extra options)
 void displayMealCategories() {
-    cout << "  1. Breakfast\n";
-    cout << "  2. Lunch\n";
-    cout << "  3. Dinner\n";
-    cout << "  4. High Tea\n";
+    for (int i = 0; i < CATEGORY_COUNT; i++) {
+        cout << "  " << i + 1 << ". " << categoryNames[i] << endl;
+    }
 }
 
 // Shows all food items of one category in a neat table
@@ -549,14 +595,14 @@ void displayFoodMenu(int categoryIndex) {
     }
 
     if (itemsShown == 0) {
-        cout << "  No food items in this category yet.\n";
+        cout << "  No food items in this menu yet.\n";
     }
     printLine('-');
 }
 
-// Shows the menus of all four categories
+// Shows the menus of all five categories
 void viewAllFoodItems() {
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < CATEGORY_COUNT; i++) {
         displayFoodMenu(i);
     }
 }
@@ -573,104 +619,120 @@ int findFoodIndex(int foodId) {
 }
 
 // ============================================================
-//                 CUSTOMER SECTION
+//                 CUSTOMER: BROWSING AND ACCOUNTS
 // ============================================================
 
-void customerSection() {
-    int choice = 0;
-    while (choice != 3) {
-        displayCustomerMenu();
-        choice = readNumber("  Enter your choice (1-3): ");
-
-        switch (choice) {
-            case 1:
-                browseMenu();
-                break;
-            case 2:
-                customerAccountMenu();
-                break;
-            case 3:
-                break;   // go back to the main menu
-            default:
-                showError("Invalid choice! Please enter 1, 2 or 3.");
-                pauseScreen();
-        }
-    }
-}
-
-// Browsing does NOT need a login
+// Anyone can browse. Signing in is only needed to add items.
 void browseMenu() {
-    int choice = 0;
-    while (choice != 5) {
-        printHeading("BROWSE FOOD MENU");
+    bool browsing = true;
+    while (browsing) {
+        printHeading("BROWSE MENU");
+        showStatusBar();
         displayMealCategories();
-        cout << "  5. Back to Customer Menu\n";
+        cout << "  6. Back to Main Menu\n";
         printLine('-');
-        choice = readNumber("  Select a category (1-5): ");
+        int choice = readNumber("  Select a menu (1-6): ");
 
-        switch (choice) {
+        if (choice >= 1 && choice <= CATEGORY_COUNT) {
+            int next = orderFromCategory(choice - 1);   // choice 1 -> index 0
+            if (next == GO_TO_MAIN_MENU) {
+                browsing = false;
+            }
+        } else if (choice == 6) {
+            browsing = false;
+        } else {
+            showError("Invalid choice! Please enter a number from 1 to 6.");
+            pauseScreen();
+        }
+    }
+}
+
+// Shows one menu and lets the customer add items from it.
+// Returns BROWSE_OTHER_MENUS or GO_TO_MAIN_MENU.
+int orderFromCategory(int categoryIndex) {
+    while (true) {
+        displayFoodMenu(categoryIndex);
+        showStatusBar();
+        int foodId = readNumber("  Enter Food ID to add to cart (0 = back to menus): ");
+
+        if (foodId == 0) {
+            return BROWSE_OTHER_MENUS;
+        }
+
+        // If the item could not be added, show this menu again
+        if (!addItemToCart(categoryIndex, foodId)) {
+            continue;
+        }
+
+        // The item was added: ask what to do next
+        printLine('-');
+        cout << "  What would you like to do next?\n";
+        cout << "  1. Proceed to Checkout\n";
+        cout << "  2. Add more from " << categoryNames[categoryIndex] << " menu\n";
+        cout << "  3. Browse other menus\n";
+        cout << "  4. Back to Main Menu (your cart is saved)\n";
+        printLine('-');
+        int next = readNumber("  Enter your choice (1-4): ");
+
+        switch (next) {
             case 1:
+                if (checkout()) {
+                    return GO_TO_MAIN_MENU;   // order placed
+                }
+                break;                        // not placed yet: stay on this menu
             case 2:
+                break;                        // show this menu again
             case 3:
+                return BROWSE_OTHER_MENUS;
             case 4:
-                displayFoodMenu(choice - 1);   // choice 1 -> index 0
-                pauseScreen();
-                break;
-            case 5:
-                break;
+                return GO_TO_MAIN_MENU;
             default:
-                showError("Invalid choice! Please enter a number from 1 to 5.");
+                showError("Invalid choice. Showing the menu again.");
                 pauseScreen();
         }
     }
 }
 
-// Asks the customer to log in or create an account before ordering
-void customerAccountMenu() {
-    int choice = 0;
-    while (choice != 3) {
-        printHeading("CUSTOMER ACCOUNT");
-        cout << "  To place an order, please log in or create an account.\n";
+// Lets a guest sign in or create an account.
+// Returns true if the customer is now signed in.
+bool accountMenu() {
+    while (true) {
+        printHeading("SIGN IN / SIGN UP");
+        cout << "  1. Sign In (I already have an account)\n";
+        cout << "  2. Sign Up (create a new account)\n";
+        cout << "  3. Cancel\n";
         printLine('-');
-        cout << "  1. Login\n";
-        cout << "  2. Create New Account\n";
-        cout << "  3. Back\n";
-        printLine('-');
-        choice = readNumber("  Enter your choice (1-3): ");
+        int choice = readNumber("  Enter your choice (1-3): ");
 
-        int customerIndex = -1;
         switch (choice) {
             case 1:
-                customerIndex = loginCustomer();
-                break;
+                if (loginCustomer()) {
+                    return true;
+                }
+                break;   // wrong details: show this menu again
             case 2:
-                customerIndex = registerCustomer();
+                if (registerCustomer()) {
+                    return true;
+                }
                 break;
             case 3:
-                break;
+                return false;
             default:
                 showError("Invalid choice! Please enter 1, 2 or 3.");
                 pauseScreen();
         }
-
-        // If login or registration worked, start ordering
-        if (customerIndex != -1) {
-            placeOrder(customerIndex);
-            showSuccess("You have been logged out. Come back soon!");
-            pauseScreen();
-            choice = 3;   // return to the customer menu
-        }
     }
 }
 
-// Creates a new account. Returns the new customer's index, or -1.
-int registerCustomer() {
+// Creates a new account and signs the customer in.
+// Returns true if the account was created.
+bool registerCustomer() {
     printHeading("CREATE NEW ACCOUNT");
 
     if (customerCount >= MAX_CUSTOMERS) {
         showError("Sorry, no more accounts can be created.");
         pauseScreen();
-        return -1;
+        return false;
     }
 
     Customer newCustomer;
@@ -682,7 +744,7 @@ int registerCustomer() {
         newCustomer.username = readText("  Choose a username (0 to cancel): ");
 
         if (newCustomer.username == "0") {
-            return -1;   // user cancelled
+            return false;   // user cancelled
         }
 
         validUsername = true;
@@ -713,108 +775,87 @@ int registerCustomer() {
     customerCount++;
     saveNewCustomer(newCustomer);
 
+    loggedInCustomer = customerCount - 1;   // sign the new customer in
+    cartCount = 0;
     showSuccess("Account created! Welcome to FoodHub, " + newCustomer.name + ".");
-    pauseScreen();
-    return customerCount - 1;   // index of the new customer
+    return true;
 }
 
-// Checks username and password. Returns the customer's index, or -1.
-int loginCustomer() {
-    printHeading("CUSTOMER LOGIN");
+// Checks username and password. Returns true if they match.
+bool loginCustomer() {
+    printHeading("CUSTOMER SIGN IN");
     string username = readText("  Username: ");
     string password = readText("  Password: ");
 
     for (int i = 0; i < customerCount; i++) {
         if (customers[i].username == username && customers[i].password == password) {
-            showSuccess("Login successful! Welcome back, " + customers[i].name + ".");
-            pauseScreen();
-            return i;
+            loggedInCustomer = i;
+            cartCount = 0;
+            showSuccess("Signed in! Welcome back, " + customers[i].name + ".");
+            return true;
         }
     }
 
     showError("Incorrect username or password. Please try again.");
     pauseScreen();
-    return -1;
+    return false;
 }
 
-// The ordering screen: add items, view cart, checkout or cancel
-void placeOrder(int customerIndex) {
-    OrderItem cart[MAX_CART];   // items chosen by the customer
-    int cartCount = 0;          // how many different items are in the cart
-    bool ordering = true;
-
-    while (ordering) {
-        printHeading("PLACE YOUR ORDER");
-        cout << "  Customer: " << customers[customerIndex].name
-             << "   |   Items in cart: " << cartCount
-             << "   |   Bill: Rs. " << calculateBill(cart, cartCount) << endl;
-        printLine('-');
-        displayMealCategories();
-        cout << "  5. View My Cart\n";
-        cout << "  6. Finish Ordering & Checkout\n";
-        cout << "  7. Cancel Order & Logout\n";
-        printLine('-');
-        int choice = readNumber("  Enter your choice (1-7): ");
-
-        switch (choice) {
-            case 1:
-            case 2:
-            case 3:
-            case 4:
-                cartCount = addItemToCart(choice - 1, cart, cartCount);
-                break;
-            case 5:
-                printHeading("MY CART");
-                displayCart(cart, cartCount);
-                pauseScreen();
-                break;
-            case 6:
-                if (cartCount == 0) {
-                    showError("Your cart is empty. Please add at least one item.");
-                    pauseScreen();
-                } else if (checkout(customerIndex, cart, cartCount)) {
-                    ordering = false;   // order placed, leave the loop
-                }
-                break;
-            case 7:
-                showSuccess("Order cancelled. Nothing was charged.");
-                ordering = false;
-                break;
-            default:
-                showError("Invalid choice! Please enter a number from 1 to 7.");
-                pauseScreen();
+// Signs the customer out (the cart is emptied)
+void signOut() {
+    if (cartCount > 0) {
+        cout << "\n  Your cart still has " << cartCount << " item(s). Signing out will empty it.\n";
+        int confirm = readNumber("  Sign out anyway? 1 = Yes, 2 = No: ");
+        if (confirm != 1) {
+            return;
         }
     }
+    string name = customers[loggedInCustomer].name;
+    loggedInCustomer = -1;
+    cartCount = 0;
+    showSuccess("Goodbye, " + name + "! You have been signed out.");
+    pauseScreen();
 }
 
-// Shows one category and lets the customer add an item to the cart.
-// Returns the (possibly updated) number of items in the cart.
-int addItemToCart(int categoryIndex, OrderItem cart[], int cartCount) {
-    displayFoodMenu(categoryIndex);
-    int foodId = readNumber("  Enter Food ID to add (0 to go back): ");
-    if (foodId == 0) {
-        return cartCount;
-    }
+// ============================================================
+//                 CUSTOMER: CART AND CHECKOUT
+// ============================================================
 
-    // The ID must exist AND belong to the category being shown
+// Checks the Food ID, makes sure the customer is signed in,
+// asks for the quantity and puts the item in the cart.
+// Returns true if the item was added.
+bool addItemToCart(int categoryIndex, int foodId) {
+    // The ID must exist AND belong to the menu being shown
     int index = findFoodIndex(foodId);
     if (index == -1 || menu[index].category != categoryNames[categoryIndex]) {
         showError("Invalid Food ID. Please choose an ID from the list above.");
         pauseScreen();
-        return cartCount;
+        return false;
     }
 
     if (!menu[index].available) {
         showError(menu[index].name + " is currently not available.");
         pauseScreen();
-        return cartCount;
+        return false;
     }
 
+    // Guests must sign in (or sign up) before adding to the cart
+    if (loggedInCustomer == -1) {
+        cout << "\n  You selected " << menu[index].name << ".\n";
+        cout << "  Please sign in or create an account to add it to your cart.\n";
+        if (!accountMenu()) {
+            cout << "\n  Item not added. You can keep browsing as a guest.\n";
+            pauseScreen();
+            return false;
+        }
+    }
+
+    cout << "\n  Selected: " << menu[index].name << " - Rs. " << menu[index].price << endl;
     int quantity = readNumber("  Enter quantity (1-" + to_string(MAX_QUANTITY) + "): ");
     if (quantity < 1 || quantity > MAX_QUANTITY) {
         showError("Invalid quantity. It must be between 1 and " + to_string(MAX_QUANTITY) + ".");
         pauseScreen();
-        return cartCount;
+        return false;
     }
 
     // If the item is already in the cart, just increase the quantity
@@ -822,16 +863,15 @@ int addItemToCart(int categoryIndex, OrderItem cart[], int cartCount) {
         if (cart[i].foodId == foodId) {
             cart[i].quantity += quantity;
             showSuccess(to_string(quantity) + " more " + menu[index].name
-                        + " added. Total quantity: " + to_string(cart[i].quantity));
-            pauseScreen();
-            return cartCount;
+                        + " added. Quantity in cart: " + to_string(cart[i].quantity));
+            return true;
         }
     }
 
     if (cartCount >= MAX_CART) {
         showError("Your cart is full. Please checkout first.");
         pauseScreen();
-        return cartCount;
+        return false;
     }
 
     // Add a new line to the cart
@@ -842,17 +882,11 @@ int addItemToCart(int categoryIndex, OrderItem cart[], int cartCount) {
     cartCount++;
 
     showSuccess(to_string(quantity) + " x " + menu[index].name + " added to your cart.");
-    pauseScreen();
-    return cartCount;
+    return true;
 }
 
 // Prints the items in the cart as a table with the total
-void displayCart(OrderItem cart[], int cartCount) {
-    if (cartCount == 0) {
-        cout << "  Your cart is empty.\n";
-        return;
-    }
-
+void displayCart() {
     cout << "  " << left << setw(5) << "No." << setw(26) << "Item"
          << setw(10) << "Price" << setw(6) << "Qty" << "Subtotal" << endl;
     printLine('-');
@@ -866,13 +900,12 @@ void displayCart(OrderItem cart[], int cartCount) {
     }
 
     printLine('-');
-    cout << "  " << left << setw(47) << "TOTAL BILL" << "Rs. "
-         << calculateBill(cart, cartCount) << endl;
+    cout << "  " << left << setw(47) << "TOTAL BILL" << "Rs. " << calculateBill() << endl;
     printLine('-');
 }
 
 // Adds up price x quantity for every item in the cart
-int calculateBill(OrderItem cart[], int cartCount) {
+int calculateBill() {
     int total = 0;
     for (int i = 0; i < cartCount; i++) {
         total += cart[i].price * cart[i].quantity;
@@ -880,37 +913,81 @@ int calculateBill(OrderItem cart[], int cartCount) {
     return total;
 }
 
-// Shows the order summary and asks for confirmation.
-// Returns true if the order was confirmed and saved.
-bool checkout(int customerIndex, OrderItem cart[], int cartCount) {
-    printHeading("ORDER SUMMARY");
-    displayCart(cart, cartCount);
-    cout << "  1. Confirm & Place Order\n";
-    cout << "  2. Go Back (keep ordering)\n";
-    printLine('-');
-    int choice = readNumber("  Enter your choice (1-2): ");
-
-    if (choice != 1) {
-        return false;
+// Removes one line from the cart
+void removeCartItem() {
+    int number = readNumber("  Enter item No. to remove (0 to cancel): ");
+    if (number == 0) {
+        return;
+    }
+    if (number < 1 || number > cartCount) {
+        showError("Invalid item number.");
+        pauseScreen();
+        return;
     }
 
-    int total = calculateBill(cart, cartCount);
-    int orderId = 1000 + countOrders() + 1;   // first order is 1001
+    string removedName = cart[number - 1].name;
 
-    saveOrder(orderId, customerIndex, cart, cartCount, total);
-    generateReceipt(orderId, customerIndex, cart, cartCount, total);
+    // Shift every item after it one place to the left
+    for (int i = number - 1; i < cartCount - 1; i++) {
+        cart[i] = cart[i + 1];
+    }
+    cartCount--;
+
+    showSuccess(removedName + " removed from your cart.");
     pauseScreen();
-    return true;
+}
+
+// Shows the cart with options to confirm, remove items or keep shopping.
+// Returns true if the order was placed.
+bool checkout() {
+    while (true) {
+        printHeading("MY CART");
+
+        if (cartCount == 0) {
+            cout << "  Your cart is empty. Choose 'Browse Menu & Order' to add food.\n";
+            pauseScreen();
+            return false;
+        }
+
+        cout << "  Customer: " << customers[loggedInCustomer].name << endl;
+        printLine('-');
+        displayCart();
+        cout << "  1. Confirm & Place Order\n";
+        cout << "  2. Remove an Item\n";
+        cout << "  3. Continue Shopping\n";
+        printLine('-');
+        int choice = readNumber("  Enter your choice (1-3): ");
+
+        switch (choice) {
+            case 1: {
+                int total = calculateBill();
+                int orderId = 1000 + countOrders() + 1;   // first order is 1001
+                saveOrder(orderId, total);
+                generateReceipt(orderId, total);
+                cartCount = 0;                            // empty the cart for the next order
+                pauseScreen();
+                return true;
+            }
+            case 2:
+                removeCartItem();
+                break;
+            case 3:
+                return false;
+            default:
+                showError("Invalid choice! Please enter 1, 2 or 3.");
+                pauseScreen();
+        }
+    }
 }
 
 // Prints the final receipt
-void generateReceipt(int orderId, int customerIndex, OrderItem cart[], int cartCount, int total) {
+void generateReceipt(int orderId, int total) {
     printHeading("FOODHUB - ORDER RECEIPT");
     cout << "  Order ID      : " << orderId << endl;
-    cout << "  Customer Name : " << customers[customerIndex].name << endl;
-    cout << "  Username      : " << customers[customerIndex].username << endl;
+    cout << "  Customer Name : " << customers[loggedInCustomer].name << endl;
+    cout << "  Username      : " << customers[loggedInCustomer].username << endl;
     printLine('-');
-    displayCart(cart, cartCount);
+    displayCart();
     cout << "  Payment Method : Cash on Delivery" << endl;
     cout << "  Amount Payable : Rs. " << total << endl;
     cout << endl;
@@ -982,24 +1059,24 @@ bool adminLogin() {
     return false;
 }
 
-// Asks the admin to pick a category. Returns 0-3, or -1 for cancel.
+// Asks the admin to pick a menu. Returns 0-4, or -1 for cancel.
 int chooseCategory() {
-    cout << "\n  Select a category:\n";
+    cout << "\n  Select a menu:\n";
     displayMealCategories();
-    cout << "  5. Cancel\n";
-    int choice = readNumber("  Enter your choice (1-5): ");
+    cout << "  6. Cancel\n";
+    int choice = readNumber("  Enter your choice (1-6): ");
 
-    if (choice >= 1 && choice <= 4) {
+    if (choice >= 1 && choice <= CATEGORY_COUNT) {
         return choice - 1;
     }
-    if (choice != 5) {
-        showError("Invalid category.");
+    if (choice != 6) {
+        showError("Invalid menu.");
     }
     return -1;
 }
 
-// New ID = highest ID in that category + 1
-// (Breakfast starts at 101, Lunch at 201, Dinner at 301, High Tea at 401)
+// New ID = highest ID in that menu + 1
+// (Breakfast 101+, Lunch 201+, Dinner 301+, High Tea 401+, Beverages 501+)
 int generateFoodId(int categoryIndex) {
     int highestId = (categoryIndex + 1) * 100;
     for (int i = 0; i < foodCount; i++) {
@@ -1029,7 +1106,7 @@ void addFoodItem() {
         return;
     }
 
-    // Do not allow the same name twice in one category
+    // Do not allow the same name twice in one menu
     for (int i = 0; i < foodCount; i++) {
         if (menu[i].name == name && menu[i].category == categoryNames[categoryIndex]) {
             showError(name + " already exists in " + categoryNames[categoryIndex] + ".");
